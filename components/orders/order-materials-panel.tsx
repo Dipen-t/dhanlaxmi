@@ -413,7 +413,7 @@ export function OrderMaterialsPanel({
                   Total quantity
                 </label>
                 {editingVendors.length ? (
-                  <output id={`edit-qty-${editingMaterial.id}`} className="flex min-h-12 items-center rounded-xl border border-border bg-surface px-3 text-lg font-semibold tabular-nums" aria-live="polite">{editingItem.unitQty || "0"} {editingItem.unitName}</output>
+                  <output id={`edit-qty-${editingMaterial.id}`} className="flex min-h-12 items-center text-lg font-semibold tabular-nums text-foreground" aria-live="polite">{editingItem.unitQty || "0"} {editingItem.unitName}</output>
                 ) : (
                 <QtyStepper
                   key={editingMaterial.id}
