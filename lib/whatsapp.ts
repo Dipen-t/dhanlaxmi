@@ -1,7 +1,7 @@
 import { normalizeWhatsAppHubPhone } from "./whatsapp-phone";
 export { normalizeWhatsAppHubPhone } from "./whatsapp-phone";
 
-type WhatsAppResult = { success: true } | { error: string };
+export type WhatsAppResult = { success: true; providerMessageId?: string } | { error: string };
 
 type WhatsAppChannel = "smstechhub" | "hub-template" | "new-order-alert" | "booking-confirmation";
 
@@ -327,7 +327,7 @@ export async function sendWhatsAppTemplateMessage(options: {
   });
 
   try {
-    const response = await fetch(url, { method: "GET", signal: AbortSignal.timeout(60000) });
+    const response = await fetch(url, { method: "GET", cache: "no-store", headers: { "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(60000) });
     const { contentType, raw, parsed } = await readResponseBody(response);
     const durationMs = Date.now() - started;
 
@@ -370,7 +370,8 @@ export async function sendWhatsAppTemplateMessage(options: {
     }
 
     logEnd(callId, true, `Hub template queued for ${phone} (${options.template.trim()}) -> ${raw.trim()}`, durationMs);
-    return { success: true };
+    const providerMessageId = raw.trim().match(/^S\.\s*(\d+)/i)?.[1];
+    return providerMessageId ? { success: true, providerMessageId } : { success: true };
   } catch (error) {
     const durationMs = Date.now() - started;
     const messageText = error instanceof Error ? error.message : "Unknown error";

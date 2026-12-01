@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orders, orderWhatsappMessages as messages, rawMaterials, vendors } from "@/db/schema";
-import { sendWhatsAppPlainText, sendWhatsAppTemplateMessage } from "@/lib/whatsapp";
+import { sendWhatsAppPlainText, sendWhatsAppTemplateMessage, type WhatsAppResult } from "@/lib/whatsapp";
 import { normalizeWhatsAppHubPhone } from "@/lib/whatsapp-phone";
 import { groupMaterialsByVendorTiming, vendorScheduleLabel } from "./vendor-timing";
 import { menuNotificationChanged, planCustomerNotifications, planVendorChanges, vendorCancellationTemplateParams, vendorTemplateParams, VENDOR_ORDER_TEMPLATE, type NotificationOrder } from "./notification-plan";
@@ -125,11 +125,12 @@ export async function dispatchOrderMessages(orderId: number, onlyIds?: number[],
   for (let count = 0; count < 100; count++) {
     const message = await claim(orderId, onlyIds);
     if (!message) return;
-    let result: { success: true } | { error: string };
+    let result: WhatsAppResult;
     try { result = await transport(message); } catch { result = { error: "The send was interrupted; delivery is unknown." }; }
     const error = "error" in result ? result.error.slice(0, 1500) : null;
     const unknown = error !== null && /Fetch Error|interrupted|timeout|aborted/i.test(error);
-    await db.update(messages).set({ status: error ? unknown ? "unknown" : "failed" : "accepted", lastError: error, updatedAt: new Date() }).where(and(eq(messages.id, message.id), eq(messages.status, "sending"), eq(messages.attemptToken, message.attemptToken!)));
+    const providerMessageId = "success" in result ? result.providerMessageId : undefined;
+    await db.update(messages).set({ status: error ? unknown ? "unknown" : "failed" : "accepted", payload: { ...message.payload, providerMessageId }, lastError: error, updatedAt: new Date() }).where(and(eq(messages.id, message.id), eq(messages.status, "sending"), eq(messages.attemptToken, message.attemptToken!)));
   }
 }
 

@@ -65,6 +65,7 @@ export function WhatsappHistory({ orderId, refreshKey, onAttention }: { orderId:
             <p className="break-words font-semibold">{row.recipientName} · {row.phone}</p>
             <p className="text-muted">{kinds[row.kind] || row.kind} · {statuses[row.status] || row.status} · {row.attempts} attempt{row.attempts === 1 ? "" : "s"}</p>
             <time className="block text-xs text-muted" dateTime={row.createdAt}>{new Date(row.createdAt).toLocaleString("en-IN")}</time>
+            {row.payload.providerMessageId ? <p className="text-xs text-muted">Provider reference: <span className="select-all font-medium text-foreground">{row.payload.providerMessageId}</span></p> : null}
             {row.lastError ? <p className="break-words text-error">{row.lastError}</p> : null}
             <details><summary className="min-h-11 cursor-pointer py-3 text-primary">View message</summary><pre className="whitespace-pre-wrap break-words text-xs font-sans">{row.payload.text || [row.payload.template, ...(row.payload.params || [])].join("\n")}</pre></details>
             {row.status === "unknown" ? <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={acknowledged.includes(row.id)} onChange={event => setAcknowledged(current => event.target.checked ? [...current, row.id] : current.filter(id => id !== row.id))} className="size-4 accent-primary" /><span>I understand that retrying may send a duplicate.</span></label> : null}
