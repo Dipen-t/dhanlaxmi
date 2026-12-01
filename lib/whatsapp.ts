@@ -279,10 +279,13 @@ export async function sendWhatsAppTemplateMessage(options: {
       .replace(/,/g, ";")
       .replace(/\r?\n+/g, "  |  ")
       .trim();
+    const emptyVendorSlot = options.template.trim() === "orderalertfinal" && index >= 2 &&
+      cleaned.replace(/[\u200B-\u200D\uFEFF]/g, "").trim().length === 0;
     return {
       index: index + 1,
       originalChars: rawStr.length,
-      value: cleaned.length > 0 ? cleaned : "\u200B",
+      // Keep the confirmed vendor padding scoped to its unused item slots.
+      value: emptyVendorSlot ? "-" : cleaned.length > 0 ? cleaned : "\u200B",
     };
   });
 
