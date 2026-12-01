@@ -240,23 +240,22 @@ export function vendorTemplateParams(
 }
 
 export const VENDOR_CANCELLATION_MESSAGE =
-  "Your order has been cancelled. Don't send any material for this.";
+  "CANCELLED. Do not bring this item.";
 
 export function vendorCancellationTemplateParams(
   order: NotificationOrder,
   timing: string,
   venue: string,
+  items: NotificationMaterial[],
+  names: Map<number, string>,
 ): string[] {
-  const dateStr = vendorScheduleLabel(order.date, timing);
-  const dateParam = `${dateStr} (ORDER CANCELLED)`;
-  return [
-    dateParam,
-    venue,
-    VENDOR_CANCELLATION_MESSAGE,
-    "",
-    "",
-    "",
-    "",
-    "",
-  ];
+  // Use the ordinary item-line format verified by a live recipient test.
+  // Only this vendor's removed items belong here; keep the other vendors out.
+  const cancelled = items.map(item => ({
+    rawMaterialId: item.rawMaterialId,
+    unitQty: "0",
+    unitName: item.unitName,
+    description: VENDOR_CANCELLATION_MESSAGE,
+  }));
+  return vendorTemplateParams(order, timing, cancelled, names, venue, false);
 }

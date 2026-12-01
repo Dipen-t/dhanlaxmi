@@ -84,6 +84,8 @@ export async function queueVendorNotifications(transaction: Transaction, before:
             before,
             group.timing,
             vendor.deliveryLocation === "godown" ? "Godown" : before.venue,
+            group.items,
+            names,
           ),
         },
         status: matchesCustomer ? "failed" : "queued",

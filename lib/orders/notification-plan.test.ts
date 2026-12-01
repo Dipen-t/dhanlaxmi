@@ -117,12 +117,14 @@ test("same vendor with different item timings produces distinct lines in dish sl
 });
 
 test("vendor cancellation template params format 8 parameters with cancellation message", () => {
-  const params = vendorCancellationTemplateParams(before, "dinner", before.venue);
+  const params = vendorCancellationTemplateParams(before, "dinner", before.venue, [before.rawMaterials[0]], new Map([[1, "Waiter supply"]]));
   assert.equal(params.length, 8);
-  assert.equal(params[0], "18/12/2026 at dinner (ORDER CANCELLED)");
+  assert.equal(params[0], "18/12/2026 at dinner");
   assert.equal(params[1], before.venue);
-  assert.equal(params[2], VENDOR_CANCELLATION_MESSAGE);
-  assert.equal(params[2], "Your order has been cancelled. Don't send any material for this.");
+  assert.equal(params[2], `1) Waiter supply: 0 plates (${VENDOR_CANCELLATION_MESSAGE})`);
+  assert.equal(params[2], "1) Waiter supply: 0 plates (CANCELLED. Do not bring this item.)");
+  assert(!params.join(" ").includes("TEST ONLY"));
+  assert(!params.join(" ").includes("Serve warm"));
   assert.equal(params[3], "");
   assert.equal(params[4], "");
   assert.equal(params[5], "");

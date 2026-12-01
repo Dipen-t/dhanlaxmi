@@ -42,7 +42,7 @@ test("three waiter vendors: 100 to zero cancels only that vendor and preserves t
     assert.deepEqual(plan.removed.map(group => group.vendorId), [20]);
     assert.deepEqual(plan.updates.map(group => [group.vendorId, group.items[0].unitQty]), [[10, "100"], [30, "100"]]);
     assert(!groupMaterialsByVendorTiming(next.rawMaterials, next.mealType).some(group => group.vendorId === 20));
-    assert.equal(vendorCancellationTemplateParams(before, "dinner", before.venue)[2], VENDOR_CANCELLATION_MESSAGE);
+    assert.equal(vendorCancellationTemplateParams(before, "dinner", before.venue, plan.removed[0].items, new Map([[1, "Waiter supply"]]))[2], `1) Waiter supply: 0 persons (${VENDOR_CANCELLATION_MESSAGE})`);
   }
 });
 
