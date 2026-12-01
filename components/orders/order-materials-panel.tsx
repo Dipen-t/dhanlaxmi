@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, GripVertical, Search, X } from "lucide-react";
+import { Check, GripVertical, Minus, Plus, Search, X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import {
   closestCenter,
@@ -247,6 +247,8 @@ export function OrderMaterialsPanel({
     const invalidQuantity = editorRef.current?.querySelector<HTMLInputElement>("input[data-vendor-quantity]:invalid");
     if (invalidQuantity) { invalidQuantity.reportValidity(); return false; }
     const invalid = editorRef.current?.querySelector<HTMLSelectElement>("select:invalid");
+    const details = invalid?.closest("details");
+    if (details) details.open = true;
     return invalid ? invalid.reportValidity() : true;
   }
 
@@ -353,107 +355,66 @@ export function OrderMaterialsPanel({
         {editingMaterial && editingItem ? (
           <div
             ref={editorRef}
+            data-material-editor
             role="dialog"
             aria-modal="true"
             aria-label={`Edit ${editingMaterial.name}`}
-            className="absolute inset-x-2 top-2 z-20 max-h-[calc(100%-1rem)] overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background p-3.5 shadow-lg sm:inset-x-3 sm:top-3 sm:p-4"
+            className="absolute inset-2 z-20 mx-auto flex max-w-3xl flex-col overflow-hidden rounded-2xl border border-border bg-background shadow-lg sm:inset-3"
           >
-            <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
               <div className="min-w-0">
-                <p className="truncate text-lg font-semibold tracking-[-0.02em] text-foreground">
-                  {editingMaterial.name}
-                </p>
-                <p className="mt-0.5 text-sm text-muted">
-                  Enter vendor quantities and choose a unit, then tap Done.
-                </p>
+                <h3 className="break-words text-lg font-semibold text-foreground">{editingMaterial.name}</h3>
+                <p className="mt-1 text-sm text-muted">{editingVendors.length ? "Enter a quantity beside each vendor you need." : "Enter the quantity you need."}</p>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {(hasQty(editingItem) ||
-                  editingItem.unitName.trim() !== "") && (
-                  <button
-                    type="button"
-                    onClick={clearEditingMaterial}
-                    className="inline-flex min-h-12 touch-manipulation items-center rounded-xl border border-border bg-background px-3.5 text-sm font-medium text-muted transition-colors hover:bg-surface hover:text-foreground"
-                  >
-                    Clear
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={closeEditor}
-                  className="inline-flex min-h-12 touch-manipulation items-center gap-2 rounded-xl bg-primary px-5 text-base font-semibold text-primary-foreground transition-colors hover:opacity-90"
-                >
-                  <Check className="size-5" strokeWidth={2.25} aria-hidden />
-                  Done
-                </button>
-              </div>
+              <button type="button" onClick={closeEditor} aria-label="Done editing item" className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><X className="size-5" aria-hidden /></button>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,11rem)_minmax(12rem,14rem)_minmax(0,1fr)] sm:items-end">
-              <fieldset className="min-w-0 sm:col-span-3">
-                <legend className="mb-2 text-sm font-medium text-foreground">Vendors and quantities</legend>
-                {editingVendors.length ? <>
-                  <p className="mb-2 text-sm text-muted">Enter how many you need from each vendor. Leave the others empty.</p>
-                  <div className="divide-y divide-border rounded-xl border border-border">
-                    {editingVendors.map(vendor => (
-                      <label key={vendor.id} className="flex min-w-0 items-center justify-between gap-3 px-3 py-2">
-                        <span className="min-w-0 break-words text-sm font-medium">{vendor.name}</span>
-                        <input data-vendor-quantity type="number" min="0" step="0.001" inputMode="decimal" aria-label={"Quantity from " + vendor.name} placeholder="Quantity" value={editingItem.vendorAllocations?.find(item => item.vendorId === vendor.id)?.unitQty ?? ""} onChange={event => updateVendorQuantity(vendor.id, event.target.value)} className="min-h-12 w-32 shrink-0 rounded-lg border border-border bg-background px-3 text-base tabular-nums text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-ring/30" />
+            <div className="flex shrink-0 flex-wrap items-end justify-between gap-3 border-b border-border bg-surface/40 px-4 py-3 sm:px-5">
+              <label className="min-w-0 flex-1 space-y-1 sm:max-w-56">
+                <span className="block text-sm font-medium text-foreground">Unit</span>
+                <select aria-label="Quantity unit" value={editingItem.unitName} required={hasQty(editingItem)} onChange={event => onUpdate(editingMaterial.id, { unitName: event.target.value })} className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-ring/30">
+                  <option value="">Select unit</option>
+                  {editingItem.unitName && !PREDEFINED_UNITS.some(unit => unit === editingItem.unitName) ? <option value={editingItem.unitName}>{editingItem.unitName}</option> : null}
+                  {PREDEFINED_UNITS.map(unit => <option key={unit} value={unit}>{unit === "persons" ? "Persons" : unit.charAt(0).toUpperCase() + unit.slice(1)}</option>)}
+                </select>
+              </label>
+              {editingVendors.length > 0 ? <div className="pb-1 text-right" role="status" aria-live="polite">
+                <p className="text-sm text-muted">Total from vendors</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">{editingItem.unitQty || "0"} {editingItem.unitName}</p>
+                <p className="text-xs text-muted">{editingItem.vendorAllocations?.length || 0} vendor{editingItem.vendorAllocations?.length === 1 ? "" : "s"} selected</p>
+              </div> : null}
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-5">
+              {editingVendors.length ? <fieldset>
+                <legend className="sr-only">Vendor quantities</legend>
+                <div className="divide-y divide-border">
+                  {editingVendors.map(vendor => {
+                    const quantity = editingItem.vendorAllocations?.find(item => item.vendorId === vendor.id)?.unitQty ?? "";
+                    const selected = Number(quantity) > 0;
+                    const step = (change: number) => updateVendorQuantity(vendor.id, String(Math.max(0, Math.min(1000000000, Math.round((Number(quantity || 0) + change) * 1000) / 1000))));
+                    return <div key={vendor.id} className={"grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 " + (selected ? "bg-primary-soft/30" : "")}>
+                      <label htmlFor={"vendor-quantity-" + vendor.id} className="min-w-0 cursor-pointer py-1 pr-1">
+                        <span className="flex items-start gap-1.5 break-words text-sm font-semibold text-foreground">{selected ? <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /> : null}{vendor.name}</span>
+                        <span className="mt-1 block text-xs text-muted">{selected ? (quantity + " " + (editingItem.unitName || "selected")) : "Not selected"}</span>
                       </label>
-                    ))}
-                  </div>
-                </> : <p className="text-sm text-muted">No vendors linked to this item.</p>}
-              </fieldset>
-
-              <div className="min-w-0">
-                <label
-                  htmlFor={`edit-qty-${editingMaterial.id}`}
-                  className="mb-1.5 block text-sm font-medium text-foreground"
-                >
-                  Total quantity
-                </label>
-                {editingVendors.length ? (
-                  <output id={`edit-qty-${editingMaterial.id}`} className="flex min-h-12 items-center rounded-xl border border-border bg-surface px-3 text-lg font-semibold tabular-nums" aria-live="polite">{editingItem.unitQty || "0"} {editingItem.unitName}</output>
-                ) : (
-                <QtyStepper
-                  key={editingMaterial.id}
-                  id={`edit-qty-${editingMaterial.id}`}
-                  value={editingItem.unitQty}
-                  autoFocus
-                  aria-label={`Quantity for ${editingMaterial.name}`}
-                  onChange={(unitQty) =>
-                    onUpdate(editingMaterial.id, { unitQty })
-                  }
-                />
-                )}
-              </div>
-
-              <div className="min-w-0">
-                <p className="mb-1.5 text-sm font-medium text-foreground">Unit</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {PREDEFINED_UNITS.map((unit) => {
-                    const selected = editingItem.unitName === unit;
-                    return (
-                      <button
-                        key={unit}
-                        type="button"
-                        onClick={() =>
-                          onUpdate(editingMaterial.id, { unitName: unit })
-                        }
-                        className={`inline-flex min-h-12 touch-manipulation items-center rounded-xl border px-3.5 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                          selected
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "border-border bg-background text-foreground hover:bg-surface"
-                        }`}
-                      >
-                        {unit}
-                      </button>
-                    );
+                      <div className="flex items-center gap-1" role="group" aria-label={"Quantity from " + vendor.name}>
+                        <button type="button" onClick={() => step(-1)} disabled={!selected} aria-label={"Decrease quantity from " + vendor.name} className="inline-flex size-11 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-border bg-background hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35"><Minus className="size-4" aria-hidden /></button>
+                        <input id={"vendor-quantity-" + vendor.id} data-vendor-quantity type="number" min="0" max="1000000000" step="0.001" inputMode="decimal" aria-label={"Quantity from " + vendor.name} placeholder="0" value={quantity} onChange={event => updateVendorQuantity(vendor.id, event.target.value)} onFocus={event => event.target.select()} className="min-h-12 w-20 rounded-lg border border-border bg-background px-1 text-center text-lg font-semibold tabular-nums text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-ring/30" />
+                        <button type="button" onClick={() => step(1)} aria-label={"Increase quantity from " + vendor.name} className="inline-flex size-11 shrink-0 touch-manipulation items-center justify-center rounded-lg border border-border bg-background hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Plus className="size-4" aria-hidden /></button>
+                      </div>
+                    </div>;
                   })}
                 </div>
-              </div>
+              </fieldset> : <div className="py-4">
+                <p className="mb-3 text-sm text-muted">No vendors linked. You can still add the item.</p>
+                <label htmlFor={"edit-qty-" + editingMaterial.id} className="mb-2 block text-sm font-medium">Quantity</label>
+                <QtyStepper key={editingMaterial.id} id={"edit-qty-" + editingMaterial.id} value={editingItem.unitQty} aria-label={"Quantity for " + editingMaterial.name} onChange={unitQty => onUpdate(editingMaterial.id, { unitQty })} />
+              </div>}
 
-              <div className="min-w-0 sm:col-span-3 mt-2">
+              <details key={editingMaterial.id} className="border-t border-border pt-2">
+                <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-foreground">Delivery timing & notes <span className="font-normal text-muted">{editingItem.timing || editingItem.description || editingItem.notes ? "(added)" : "(optional)"}</span></summary>
+              <div className="min-w-0 mt-3">
                 <EventTimePicker
                   key={editingMaterial.id}
                   defaultValue={editingItem.timing}
@@ -462,7 +423,7 @@ export function OrderMaterialsPanel({
                   onChange={(timing) => onUpdate(editingMaterial.id, { timing })}
                 />
               </div>
-              <div className="min-w-0 sm:col-span-3 mt-2">
+              <div className="min-w-0 mt-3">
                 <label
                   htmlFor={`edit-description-${editingMaterial.id}`}
                   className="mb-1.5 block text-sm font-medium text-foreground"
@@ -478,7 +439,7 @@ export function OrderMaterialsPanel({
                   className="w-full min-h-16 rounded-xl border border-border bg-background px-3 py-2.5 text-base text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-ring/30"
                 />
               </div>
-              <div className="min-w-0 sm:col-span-3 mt-2">
+              <div className="min-w-0 mt-3">
                 <label
                   htmlFor={`edit-notes-${editingMaterial.id}`}
                   className="mb-1.5 block text-sm font-medium text-foreground"
@@ -494,6 +455,13 @@ export function OrderMaterialsPanel({
                   className="w-full min-h-12 rounded-xl border border-border bg-background px-3 text-base text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-ring/30"
                 />
               </div>
+
+              </details>
+            </div>
+
+            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border bg-background px-4 py-3 sm:px-5">
+              <button type="button" onClick={clearEditingMaterial} disabled={!hasQty(editingItem) && !editingItem.unitName && !editingItem.description && !editingItem.notes && !editingItem.timing} className="inline-flex min-h-12 items-center rounded-lg px-2 text-sm font-medium text-error hover:bg-error-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35">Remove item</button>
+              <button type="button" onClick={closeEditor} className="inline-flex min-h-12 touch-manipulation items-center gap-2 rounded-lg bg-primary px-6 text-base font-semibold text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Check className="size-5" aria-hidden />Done</button>
             </div>
           </div>
         ) : null}
