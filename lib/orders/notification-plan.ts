@@ -48,7 +48,7 @@ export function planVendorChanges(before: NotificationOrder | null, next: Notifi
   const scheduleChanged = !!before && (before.date !== next.date || before.venue !== next.venue || before.mealType !== next.mealType || before.numberOfPersons + before.extraPlates !== next.numberOfPersons + next.extraPlates);
 
   // Check if anything changed at all across any vendor group.
-  const anyGroupChanged = newGroups.some(group => {
+  const anyGroupChanged = oldGroups.some(old => !newGroups.some(group => group.vendorId === old.vendorId)) || newGroups.some(group => {
     const previous = oldGroups.find(old => old.vendorId === group.vendorId);
     return !previous || scheduleChanged || materialKey(previous.items) !== materialKey(group.items);
   });

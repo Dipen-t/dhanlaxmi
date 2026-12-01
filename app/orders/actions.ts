@@ -381,13 +381,17 @@ async function validateMaterialVendors(materials: OrderRawMaterialRecord[]): Pro
         if (!linked) return "A selected vendor no longer supplies this kitchen item. Refresh and check the vendor quantities.";
         allocation.vendorName = linked.vendor.name;
       }
-      if (allocations.length) {
+      if (item.vendorAllocations?.length) {
         item.vendorAllocations = allocations;
         item.unitQty = allocationTotal(allocations);
-        item.vendorId = allocations[0].vendorId;
+        item.vendorId = allocations[0]?.vendorId ?? null;
       } else if (item.vendorId && !material.rawMaterialVendors.some(row => row.vendorId === item.vendorId)) {
         return "A selected vendor no longer supplies this kitchen item. Refresh and try again.";
       }
+    }
+    // Zero is a removal, including when older clients submit an explicit zero row.
+    for (let index = materials.length - 1; index >= 0; index--) {
+      if (Number(materials[index].unitQty) === 0) materials.splice(index, 1);
     }
     return null;
   } catch (error) {
