@@ -227,9 +227,8 @@ export function OrderForm({
     const form = event.currentTarget;
     if (!form.checkValidity()) {
       const invalidTiming = form.querySelector("[data-delivery-timing] select:invalid");
-      const invalidMaterial = form.querySelector("[data-material-editor] :invalid");
-      setError(invalidTiming ? "Complete the delivery timing or clear it to use the meal name." : invalidMaterial ? "Check vendor quantities and select a unit for this kitchen item." : "Please complete the required order details highlighted below.");
-      switchTab(invalidTiming || invalidMaterial ? "materials" : "details");
+      setError(invalidTiming ? "Complete the delivery timing or clear it to use the meal name." : "Please complete the required order details highlighted below.");
+      switchTab(invalidTiming ? "materials" : "details");
       window.setTimeout(() => form.reportValidity(), 50);
       return;
     }
