@@ -5,6 +5,7 @@ import { orders, orderWhatsappMessages as messages, rawMaterials, vendors } from
 import { sendWhatsAppPlainText, sendWhatsAppTemplateMessage } from "@/lib/whatsapp";
 import { normalizeWhatsAppHubPhone } from "@/lib/whatsapp-phone";
 import { groupMaterialsByVendorTiming, vendorScheduleLabel } from "./vendor-timing";
+import { expandVendorAllocations } from "./vendor-allocations";
 import { menuNotificationChanged, planCustomerNotifications, planVendorChanges, vendorCancellationTemplateParams, vendorTemplateParams, VENDOR_ORDER_TEMPLATE, type NotificationOrder } from "./notification-plan";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -64,7 +65,7 @@ export async function queueVendorNotifications(transaction: Transaction, before:
   for (const group of plan.removed) {
     const vendor = contacts.find(contact => contact.id === group.vendorId);
     if (!vendor || !before) continue;
-    const vendorHasNoMaterial = !next.rawMaterials.some(item => item.vendorId === group.vendorId);
+    const vendorHasNoMaterial = !expandVendorAllocations(next.rawMaterials).some(item => item.vendorId === group.vendorId);
     if (vendorHasNoMaterial) {
       const vendorPhone = normalizeWhatsAppHubPhone(vendor.phone);
       const matchesCustomer =

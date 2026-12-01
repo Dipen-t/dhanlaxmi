@@ -1,4 +1,5 @@
 import { formatEventTime } from "./event-time";
+import type { VendorAllocation } from "./vendor-allocations";
 import { groupMaterialsByVendorTiming, vendorScheduleLabel } from "./vendor-timing";
 import { BOOKING_MANAGER_NAME, BOOKING_MANAGER_PHONE } from "../whatsapp-booking-config";
 import { normalizeWhatsAppHubPhone } from "../whatsapp-phone";
@@ -8,6 +9,7 @@ export const CUSTOMER_MENU_TEMPLATE = "customer_menu_pdf";
 export const VENDOR_ORDER_TEMPLATE = "orderalertfinal";
 
 export type NotificationMaterial = {
+  vendorAllocations?: VendorAllocation[] | null;
   rawMaterialId: number;
   vendorId?: number | null;
   timing?: string | null;
@@ -54,7 +56,7 @@ export function planVendorChanges(before: NotificationOrder | null, next: Notifi
   // When editing (before != null) and something changed, resend the complete list
   // to ALL vendors so every vendor sees the full updated picture — not just the
   // vendors whose own items changed.
-  const updates = newGroups.filter(group => {
+  const updates = newGroups.filter(() => {
     if (!before) {
       // New order: only send to vendors that have items.
       return true;

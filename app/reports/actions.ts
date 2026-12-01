@@ -2,6 +2,7 @@
 
 import { desc } from "drizzle-orm";
 import { db } from "@/db";
+import { expandVendorAllocations } from "@/lib/orders/vendor-allocations";
 import { orders } from "@/db/schema";
 import { calculateCashPosition } from "@/lib/reports/cash-position";
 import { calculateEffectiveTotal } from "@/lib/utils";
@@ -273,18 +274,21 @@ export async function getVendorOrderReport(): Promise<VendorOrderReport[]> {
     },
   });
 
+  const vendorContacts = await db.query.vendors.findMany({ columns: { id: true, name: true, phone: true } });
+
   return allOrders.map(order => {
     // Group by vendorId
     const vendorMap = new Map<number, VendorOrderReport["vendors"][0]>();
 
-    for (const item of order.orderRawMaterials) {
-      if (!item.vendor) continue;
+    for (const item of expandVendorAllocations(order.orderRawMaterials)) {
+      const contact = vendorContacts.find(vendor => vendor.id === item.vendorId);
+      if (!contact) continue;
 
       if (!vendorMap.has(item.vendorId!)) {
         vendorMap.set(item.vendorId!, {
           vendorId: item.vendorId!,
-          vendorName: item.vendor.name,
-          vendorPhone: item.vendor.phone,
+          vendorName: contact.name,
+          vendorPhone: contact.phone,
           deliveries: [],
           payments: [],
           totalPaid: 0,

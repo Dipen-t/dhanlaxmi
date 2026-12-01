@@ -10,9 +10,11 @@ import {
   orderMenuDishes,
   orders,
   orderRawMaterials,
+  rawMaterials as rawMaterialsTable,
 } from "@/db/schema";
 import { calculatePlateTotal, calculateTotalWithExtraPlates } from "@/lib/orders/pricing";
 import { eventDateString, parseEventDate } from "@/lib/orders/event-date";
+import { allocationTotal, normalizeAllocations, type VendorAllocation } from "@/lib/orders/vendor-allocations";
 import { HI_TEA_NOTES_LIMIT, normalizeHiTeaNotes } from "@/lib/orders/hi-tea";
 import { dispatchOrderMessages, ensureWhatsappOutbox, getMessageAttentionCounts, queueCustomerNotifications, queueVendorNotifications } from "@/lib/orders/whatsapp-outbox";
 
@@ -20,6 +22,7 @@ import { dispatchOrderMessages, ensureWhatsappOutbox, getMessageAttentionCounts,
 export type MealType = "breakfast" | "lunch" | "dinner";
 
 export type OrderRawMaterialRecord = {
+  vendorAllocations?: VendorAllocation[] | null;
   rawMaterialId: number;
   unitQty: string;
   unitName: string;
@@ -101,6 +104,7 @@ function serializeOrder(order: {
     } | null;
   }[];
   orderRawMaterials?: {
+    vendorAllocations?: VendorAllocation[] | null;
     rawMaterialId: number;
     unitQty: string;
     unitName: string;
@@ -113,7 +117,7 @@ function serializeOrder(order: {
   }[];
 }): OrderRecord {
   const vendors = Array.from(new Set((order.orderRawMaterials || [])
-    .map(rm => rm.vendor?.name)
+    .flatMap(rm => rm.vendorAllocations?.length ? rm.vendorAllocations.map(allocation => allocation.vendorName) : [rm.vendor?.name])
     .filter((name): name is string => !!name)));
 
   const menuDishes: OrderMenuDishRecord[] = (order.orderMenuDishes || [])
@@ -364,6 +368,33 @@ async function syncOrderMenuDishes(
   }
 }
 
+async function validateMaterialVendors(materials: OrderRawMaterialRecord[]): Promise<string | null> {
+  try {
+    const ids = materials.map(item => item.rawMaterialId);
+    const catalog = ids.length ? await db.query.rawMaterials.findMany({ where: inArray(rawMaterialsTable.id, ids), with: { rawMaterialVendors: { with: { vendor: true } } } }) : [];
+    for (const item of materials) {
+      const material = catalog.find(row => row.id === item.rawMaterialId);
+      if (!material) return "A selected kitchen item no longer exists. Refresh and try again.";
+      const allocations = normalizeAllocations(item.vendorAllocations);
+      for (const allocation of allocations) {
+        const linked = material.rawMaterialVendors.find(row => row.vendorId === allocation.vendorId);
+        if (!linked) return "A selected vendor no longer supplies this kitchen item. Refresh and check the vendor quantities.";
+        allocation.vendorName = linked.vendor.name;
+      }
+      if (allocations.length) {
+        item.vendorAllocations = allocations;
+        item.unitQty = allocationTotal(allocations);
+        item.vendorId = allocations[0].vendorId;
+      } else if (item.vendorId && !material.rawMaterialVendors.some(row => row.vendorId === item.vendorId)) {
+        return "A selected vendor no longer supplies this kitchen item. Refresh and try again.";
+      }
+    }
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : "Could not validate vendor quantities.";
+  }
+}
+
 export async function createOrder(data: OrderInput) {
   const hiTeaNotes = normalizeHiTeaNotes(data.hiTeaNotes);
   if (hiTeaNotes.length > HI_TEA_NOTES_LIMIT) return { error: `Hi-tea notes must be ${HI_TEA_NOTES_LIMIT} characters or fewer.` };
@@ -387,6 +418,8 @@ export async function createOrder(data: OrderInput) {
   if (materials.some((material) => material.timing && !/^([01]\d|2[0-3]):[0-5]\d$/.test(material.timing))) {
     return { error: "Select a complete delivery timing for each kitchen item, or leave it empty." };
   }
+  const vendorError = await validateMaterialVendors(materials);
+  if (vendorError) return { error: vendorError };
   const materialOrder = data.materialOrder ?? materials.map((material) => material.rawMaterialId);
   if (materialOrder.length > 10000 || new Set(materialOrder).size !== materialOrder.length || materialOrder.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
     return { error: "The kitchen item arrangement is invalid. Refresh and try again." };
@@ -455,6 +488,7 @@ export async function createOrder(data: OrderInput) {
             orderId: newOrder.id,
             rawMaterialId: m.rawMaterialId,
             unitQty: String(m.unitQty),
+            vendorAllocations: m.vendorAllocations?.length ? m.vendorAllocations : null,
             unitName: String(m.unitName),
             notes: m.notes || null,
             description: m.description || null,
@@ -520,6 +554,8 @@ export async function updateOrder(data: OrderInput) {
   if (materials.some((material) => material.timing && !/^([01]\d|2[0-3]):[0-5]\d$/.test(material.timing))) {
     return { error: "Select a complete delivery timing for each kitchen item, or leave it empty." };
   }
+  const vendorError = await validateMaterialVendors(materials);
+  if (vendorError) return { error: vendorError };
   const materialOrder = data.materialOrder ?? materials.map((material) => material.rawMaterialId);
   if (materialOrder.length > 10000 || new Set(materialOrder).size !== materialOrder.length || materialOrder.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
     return { error: "The kitchen item arrangement is invalid. Refresh and try again." };
@@ -599,6 +635,7 @@ export async function updateOrder(data: OrderInput) {
             orderId: id,
             rawMaterialId: m.rawMaterialId,
             unitQty: String(m.unitQty),
+            vendorAllocations: m.vendorAllocations?.length ? m.vendorAllocations : null,
             unitName: String(m.unitName),
             notes: m.notes || null,
             description: m.description || null,

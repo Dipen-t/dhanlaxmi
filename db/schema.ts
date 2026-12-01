@@ -163,6 +163,7 @@ export const orderRawMaterials = pgTable(
       onDelete: "set null",
     }),
     unitQty: text("unit_qty").notNull(),
+    vendorAllocations: jsonb("vendor_allocations").$type<import("../lib/orders/vendor-allocations").VendorAllocation[]>(),
     unitName: text("unit_name").notNull(),
     /** Hi-tea / high-tea note for vendors (HI-TEA:- in WhatsApp). */
     notes: text("notes"),

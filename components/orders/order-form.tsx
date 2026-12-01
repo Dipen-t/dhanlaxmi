@@ -100,6 +100,7 @@ export function OrderForm({
           rm.rawMaterialVendors.length > 0
             ? rm.rawMaterialVendors[0].vendor.id
             : null;
+        const selectedVendorId = existing?.vendorId ?? defaultVendorId;
 
         return {
           rawMaterialId: rm.id,
@@ -108,7 +109,8 @@ export function OrderForm({
           notes: existing?.notes ?? "",
           description: existing?.description ?? "",
           timing: existing?.timing ?? "",
-          vendorId: existing?.vendorId ?? defaultVendorId,
+          vendorId: selectedVendorId,
+          vendorAllocations: existing?.vendorAllocations?.length ? existing.vendorAllocations : selectedVendorId && existing?.unitQty ? [{ vendorId: selectedVendorId, unitQty: existing.unitQty }] : [],
         };
       });
     },

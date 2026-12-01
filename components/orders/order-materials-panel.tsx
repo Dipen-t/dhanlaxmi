@@ -25,8 +25,10 @@ import type { MaterialWithVendor } from "@/app/raw-materials/actions";
 import { QtyStepper } from "@/components/orders/qty-stepper";
 import { EventTimePicker } from "@/components/orders/event-time-picker";
 import { formatEventTime } from "@/lib/orders/event-time";
+import { allocationTotal, type VendorAllocation } from "@/lib/orders/vendor-allocations";
 
 export type OrderMaterialDraft = {
+  vendorAllocations?: VendorAllocation[] | null;
   rawMaterialId: number;
   unitQty: string;
   unitName: string;
@@ -44,6 +46,7 @@ const PREDEFINED_UNITS = [
   "boxes",
   "bottles",
   "plate",
+  "persons",
 ] as const;
 
 type OrderMaterialsPanelProps = {
@@ -213,6 +216,18 @@ export function OrderMaterialsPanel({
   const editingItem =
     editingId === null ? null : (selectedById.get(editingId) ?? null);
 
+  const editingVendors = [...(editingMaterial?.rawMaterialVendors.map(row => row.vendor) ?? [])];
+  for (const allocation of editingItem?.vendorAllocations ?? []) {
+    if (!editingVendors.some(vendor => vendor.id === allocation.vendorId)) editingVendors.push({ id: allocation.vendorId, name: allocation.vendorName || `Vendor ${allocation.vendorId} (unavailable)` });
+  }
+
+  function updateVendorQuantity(vendorId: number, unitQty: string) {
+    if (!editingItem || editingId === null) return;
+    const allocations = (editingItem.vendorAllocations ?? []).filter(item => item.vendorId !== vendorId);
+    if (unitQty !== "" && Number(unitQty) > 0) allocations.push({ vendorId, unitQty });
+    onUpdate(editingId, { vendorAllocations: allocations, unitQty: allocations.length ? allocationTotal(allocations) : "", vendorId: allocations[0]?.vendorId ?? null });
+  }
+
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
@@ -229,6 +244,8 @@ export function OrderMaterialsPanel({
   }
 
   function validateTiming() {
+    const invalidQuantity = editorRef.current?.querySelector<HTMLInputElement>("input[data-vendor-quantity]:invalid");
+    if (invalidQuantity) { invalidQuantity.reportValidity(); return false; }
     const invalid = editorRef.current?.querySelector<HTMLSelectElement>("select:invalid");
     return invalid ? invalid.reportValidity() : true;
   }
@@ -240,7 +257,7 @@ export function OrderMaterialsPanel({
 
   function clearEditingMaterial() {
     if (editingId === null) return;
-    onUpdate(editingId, { unitQty: "", unitName: "", timing: "", notes: "", description: "" });
+    onUpdate(editingId, { unitQty: "", unitName: "", timing: "", notes: "", description: "", vendorAllocations: [] });
     setEditingId(null);
   }
 
@@ -306,8 +323,8 @@ export function OrderMaterialsPanel({
                 const complete = isComplete(item);
                 const partial = hasQty(item) && !complete;
                 const active = editingId === material.id;
-                const vendorName = item.vendorId 
-                  ? material.rawMaterialVendors.find(v => v.vendor.id === item.vendorId)?.vendor.name 
+                const vendorName = item.vendorAllocations && item.vendorAllocations.length > 1 ? `${item.vendorAllocations.length} vendors` : item.vendorId
+                  ? material.rawMaterialVendors.find(v => v.vendor.id === item.vendorId)?.vendor.name
                   : null;
 
                 return (
@@ -347,7 +364,7 @@ export function OrderMaterialsPanel({
                   {editingMaterial.name}
                 </p>
                 <p className="mt-0.5 text-sm text-muted">
-                  Set quantity and unit, then tap Done.
+                  Enter vendor quantities and choose a unit, then tap Done.
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -373,48 +390,31 @@ export function OrderMaterialsPanel({
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,11rem)_minmax(12rem,14rem)_minmax(0,1fr)] sm:items-end">
-              <div className="min-w-0">
-                <label
-                  htmlFor={`edit-vendor-${editingMaterial.id}`}
-                  className="mb-1.5 block text-sm font-medium text-foreground"
-                >
-                  Vendor
-                </label>
-                {editingMaterial.rawMaterialVendors.length === 0 ? (
-                  <p className="flex min-h-12 items-center rounded-xl border border-border bg-surface px-3 text-base text-muted">
-                    No vendor
-                  </p>
-                ) : editingMaterial.rawMaterialVendors.length === 1 ? (
-                  <p className="flex min-h-12 items-center truncate rounded-xl border border-border bg-background px-3 text-base font-medium text-primary">
-                    {editingMaterial.rawMaterialVendors[0].vendor.name}
-                  </p>
-                ) : (
-                  <select
-                    id={`edit-vendor-${editingMaterial.id}`}
-                    value={editingItem.vendorId ?? ""}
-                    onChange={(event) =>
-                      onUpdate(editingMaterial.id, {
-                        vendorId: Number(event.target.value),
-                      })
-                    }
-                    className="min-h-12 w-full rounded-xl border border-border bg-background px-3 text-base text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-ring/30"
-                  >
-                    {editingMaterial.rawMaterialVendors.map((rmv) => (
-                      <option key={rmv.vendor.id} value={rmv.vendor.id}>
-                        {rmv.vendor.name}
-                      </option>
+              <fieldset className="min-w-0 sm:col-span-3">
+                <legend className="mb-2 text-sm font-medium text-foreground">Vendors and quantities</legend>
+                {editingVendors.length ? <>
+                  <p className="mb-2 text-sm text-muted">Enter how many you need from each vendor. Leave the others empty.</p>
+                  <div className="divide-y divide-border rounded-xl border border-border">
+                    {editingVendors.map(vendor => (
+                      <label key={vendor.id} className="flex min-w-0 items-center justify-between gap-3 px-3 py-2">
+                        <span className="min-w-0 break-words text-sm font-medium">{vendor.name}</span>
+                        <input data-vendor-quantity type="number" min="0" step="0.001" inputMode="decimal" aria-label={"Quantity from " + vendor.name} placeholder="Quantity" value={editingItem.vendorAllocations?.find(item => item.vendorId === vendor.id)?.unitQty ?? ""} onChange={event => updateVendorQuantity(vendor.id, event.target.value)} className="min-h-12 w-32 shrink-0 rounded-lg border border-border bg-background px-3 text-base tabular-nums text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-ring/30" />
+                      </label>
                     ))}
-                  </select>
-                )}
-              </div>
+                  </div>
+                </> : <p className="text-sm text-muted">No vendors linked to this item.</p>}
+              </fieldset>
 
               <div className="min-w-0">
                 <label
                   htmlFor={`edit-qty-${editingMaterial.id}`}
                   className="mb-1.5 block text-sm font-medium text-foreground"
                 >
-                  Quantity
+                  Total quantity
                 </label>
+                {editingVendors.length ? (
+                  <output id={`edit-qty-${editingMaterial.id}`} className="flex min-h-12 items-center rounded-xl border border-border bg-surface px-3 text-lg font-semibold tabular-nums" aria-live="polite">{editingItem.unitQty || "0"} {editingItem.unitName}</output>
+                ) : (
                 <QtyStepper
                   key={editingMaterial.id}
                   id={`edit-qty-${editingMaterial.id}`}
@@ -425,6 +425,7 @@ export function OrderMaterialsPanel({
                     onUpdate(editingMaterial.id, { unitQty })
                   }
                 />
+                )}
               </div>
 
               <div className="min-w-0">
@@ -451,7 +452,7 @@ export function OrderMaterialsPanel({
                   })}
                 </div>
               </div>
-              
+
               <div className="min-w-0 sm:col-span-3 mt-2">
                 <EventTimePicker
                   key={editingMaterial.id}
