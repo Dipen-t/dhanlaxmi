@@ -224,8 +224,9 @@ export function OrderMaterialsPanel({
   function updateVendorQuantity(vendorId: number, unitQty: string) {
     if (!editingItem || editingId === null) return;
     const allocations = (editingItem.vendorAllocations ?? []).filter(item => item.vendorId !== vendorId);
-    if (unitQty !== "" && Number(unitQty) > 0) allocations.push({ vendorId, unitQty });
-    onUpdate(editingId, { vendorAllocations: allocations, unitQty: allocations.length ? allocationTotal(allocations) : "", vendorId: allocations[0]?.vendorId ?? null });
+    // Keep an explicitly typed zero visible; saving normalizes it to a removal.
+    if (unitQty !== "" && Number(unitQty) >= 0) allocations.push({ vendorId, unitQty });
+    onUpdate(editingId, { vendorAllocations: allocations, unitQty: allocations.length ? allocationTotal(allocations) : "", vendorId: allocations.find(allocation => Number(allocation.unitQty) > 0)?.vendorId ?? null });
   }
 
   function handleDragEnd(event: DragEndEvent) {
@@ -323,7 +324,8 @@ export function OrderMaterialsPanel({
                 const complete = isComplete(item);
                 const partial = hasQty(item) && !complete;
                 const active = editingId === material.id;
-                const vendorName = item.vendorAllocations && item.vendorAllocations.length > 1 ? `${item.vendorAllocations.length} vendors` : item.vendorId
+                const activeVendorCount = item.vendorAllocations?.filter(allocation => Number(allocation.unitQty) > 0).length ?? 0;
+                const vendorName = activeVendorCount > 1 ? `${activeVendorCount} vendors` : item.vendorId
                   ? material.rawMaterialVendors.find(v => v.vendor.id === item.vendorId)?.vendor.name
                   : null;
 
