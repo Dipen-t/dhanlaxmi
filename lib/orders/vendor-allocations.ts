@@ -1,5 +1,9 @@
 export type VendorAllocation = { vendorId: number; unitQty: string; vendorName?: string };
 
+export function normalizeMaterialUnit(unit: string): string {
+  return /^persons?$/i.test(unit.trim()) ? "boys" : unit;
+}
+
 export function allocationTotal(allocations: VendorAllocation[]): string {
   return String(allocations.reduce((sum, item) => sum + Math.round(Number(item.unitQty) * 1000), 0) / 1000);
 }

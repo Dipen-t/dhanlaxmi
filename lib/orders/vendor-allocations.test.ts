@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allocationTotal, expandVendorAllocations, normalizeAllocations } from "./vendor-allocations";
+import { allocationTotal, expandVendorAllocations, normalizeAllocations, normalizeMaterialUnit } from "./vendor-allocations";
 import { planVendorChanges, vendorTemplateParams, vendorCancellationTemplateParams, VENDOR_CANCELLATION_MESSAGE, type NotificationOrder } from "./notification-plan";
 import { groupMaterialsByVendorTiming } from "./vendor-timing";
 
@@ -12,8 +12,8 @@ test("split quantities add correctly and each vendor receives only their own sha
   assert.equal(allocationTotal([{ vendorId: 1, unitQty: "0.1" }, { vendorId: 2, unitQty: "0.2" }]), "0.3");
   const groups = groupMaterialsByVendorTiming([item], "dinner");
   assert.deepEqual(groups.map(group => [group.vendorId, group.items[0].unitQty]), [[10, "2"], [20, "5"]]);
-  assert.equal(vendorTemplateParams(order, "dinner", groups[0].items, new Map([[1, "Waiter supply"]]), order.venue, false)[2], "1) Waiter supply: 2 persons");
-  assert.equal(vendorTemplateParams(order, "dinner", groups[1].items, new Map([[1, "Waiter supply"]]), order.venue, false)[2], "1) Waiter supply: 5 persons");
+  assert.equal(vendorTemplateParams(order, "dinner", groups[0].items, new Map([[1, "Waiter supply"]]), order.venue, false)[2], "1) Waiter supply: 2 boys");
+  assert.equal(vendorTemplateParams(order, "dinner", groups[1].items, new Map([[1, "Waiter supply"]]), order.venue, false)[2], "1) Waiter supply: 5 boys");
   assert.equal(expandVendorAllocations([item]).length, 2);
 });
 
@@ -26,6 +26,9 @@ test("edits preserve the existing vendor update policy and removals keep the cor
 });
 
 test("legacy single-vendor orders remain valid and malformed splits are rejected", () => {
+  assert.equal(normalizeMaterialUnit("Persons"), "boys");
+  assert.equal(normalizeMaterialUnit("kg"), "kg");
+  assert.deepEqual(planVendorChanges(order, { ...order, rawMaterials: [{ ...item, unitName: "boys" }] }), { updates: [], removed: [] });
   const legacy = { rawMaterialId: 1, unitQty: "7", vendorId: 10 };
   assert.deepEqual(expandVendorAllocations([legacy]), [legacy]);
   assert.deepEqual(normalizeAllocations(null), []);
@@ -42,7 +45,7 @@ test("three waiter vendors: 100 to zero cancels only that vendor and preserves t
     assert.deepEqual(plan.removed.map(group => group.vendorId), [20]);
     assert.deepEqual(plan.updates.map(group => [group.vendorId, group.items[0].unitQty]), [[10, "100"], [30, "100"]]);
     assert(!groupMaterialsByVendorTiming(next.rawMaterials, next.mealType).some(group => group.vendorId === 20));
-    assert.equal(vendorCancellationTemplateParams(before, "dinner", before.venue, plan.removed[0].items, new Map([[1, "Waiter supply"]]))[2], `1) Waiter supply: 0 persons (${VENDOR_CANCELLATION_MESSAGE})`);
+    assert.equal(vendorCancellationTemplateParams(before, "dinner", before.venue, plan.removed[0].items, new Map([[1, "Waiter supply"]]))[2], `1) Waiter supply: 0 boys (${VENDOR_CANCELLATION_MESSAGE})`);
   }
 });
 

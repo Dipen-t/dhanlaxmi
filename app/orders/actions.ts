@@ -14,7 +14,7 @@ import {
 } from "@/db/schema";
 import { calculatePlateTotal, calculateTotalWithExtraPlates } from "@/lib/orders/pricing";
 import { eventDateString, parseEventDate } from "@/lib/orders/event-date";
-import { allocationTotal, normalizeAllocations, type VendorAllocation } from "@/lib/orders/vendor-allocations";
+import { allocationTotal, normalizeAllocations, normalizeMaterialUnit, type VendorAllocation } from "@/lib/orders/vendor-allocations";
 import { HI_TEA_NOTES_LIMIT, normalizeHiTeaNotes } from "@/lib/orders/hi-tea";
 import { dispatchOrderMessages, ensureWhatsappOutbox, getMessageAttentionCounts, queueCustomerNotifications, queueVendorNotifications } from "@/lib/orders/whatsapp-outbox";
 
@@ -157,6 +157,7 @@ function serializeOrder(order: {
     menuDishes,
     rawMaterials: order.orderRawMaterials?.map(rm => ({
       ...rm,
+      unitName: normalizeMaterialUnit(rm.unitName),
       vendorId: rm.vendorId
     })) ?? [],
     dishIds: order.orderMenuDishes?.map((row) => row.dishId) ?? [],
@@ -373,6 +374,7 @@ async function validateMaterialVendors(materials: OrderRawMaterialRecord[]): Pro
     const ids = materials.map(item => item.rawMaterialId);
     const catalog = ids.length ? await db.query.rawMaterials.findMany({ where: inArray(rawMaterialsTable.id, ids), with: { rawMaterialVendors: { with: { vendor: true } } } }) : [];
     for (const item of materials) {
+      item.unitName = normalizeMaterialUnit(item.unitName);
       const material = catalog.find(row => row.id === item.rawMaterialId);
       if (!material) return "A selected kitchen item no longer exists. Refresh and try again.";
       const allocations = normalizeAllocations(item.vendorAllocations);

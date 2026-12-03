@@ -2,7 +2,7 @@
 
 import { desc } from "drizzle-orm";
 import { db } from "@/db";
-import { expandVendorAllocations } from "@/lib/orders/vendor-allocations";
+import { expandVendorAllocations, normalizeMaterialUnit } from "@/lib/orders/vendor-allocations";
 import { orders } from "@/db/schema";
 import { calculateCashPosition } from "@/lib/reports/cash-position";
 import { calculateEffectiveTotal } from "@/lib/utils";
@@ -299,7 +299,7 @@ export async function getVendorOrderReport(): Promise<VendorOrderReport[]> {
       v.deliveries.push({
         rawMaterialName: item.rawMaterial?.name || "Unknown",
         unitQty: item.unitQty,
-        unitName: item.unitName,
+        unitName: normalizeMaterialUnit(item.unitName),
         notes: item.notes,
       });
     }

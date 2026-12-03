@@ -4,6 +4,7 @@ import { groupMaterialsByVendorTiming, vendorScheduleLabel } from "./vendor-timi
 import { BOOKING_MANAGER_NAME, BOOKING_MANAGER_PHONE } from "../whatsapp-booking-config";
 import { normalizeWhatsAppHubPhone } from "../whatsapp-phone";
 import { isHiTeaCategory, normalizeHiTeaNotes } from "./hi-tea";
+import { normalizeMaterialUnit } from "./vendor-allocations";
 
 export const CUSTOMER_MENU_TEMPLATE = "customer_menu_pdf";
 export const VENDOR_ORDER_TEMPLATE = "orderalertfinal";
@@ -33,7 +34,7 @@ function materialKey(items: NotificationMaterial[]) {
       .map((item) => [
         item.rawMaterialId,
         String(Number(item.unitQty)),
-        item.unitName.trim().toLowerCase(),
+        normalizeMaterialUnit(item.unitName).trim().toLowerCase(),
         item.notes?.trim() || "",
         item.description?.trim() || "",
         item.timing?.trim() || "",
@@ -212,7 +213,7 @@ export function vendorTemplateParams(
     const timeLabel = itemTiming ? formatEventTime(itemTiming) : null;
     const hiTea = item.notes?.trim();
 
-    let line = `${index + 1}) ${name}: ${item.unitQty} ${item.unitName}`;
+    let line = `${index + 1}) ${name}: ${item.unitQty} ${normalizeMaterialUnit(item.unitName)}`;
     if (timeLabel) line += ` @ ${timeLabel}`;
     if (description) line += ` (${description})`;
     if (hiTea) {

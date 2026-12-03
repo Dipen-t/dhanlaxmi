@@ -31,6 +31,7 @@ import { PersonsStepper } from "@/components/orders/persons-stepper";
 import { calculateTotalWithExtraPlates } from "@/lib/orders/pricing";
 import { eventDateString } from "@/lib/orders/event-date";
 import { buildOrderDishCatalog } from "@/lib/orders/dish-category-order";
+import { normalizeMaterialUnit } from "@/lib/orders/vendor-allocations";
 
 type OrderFormProps = {
   order: OrderRecord | null;
@@ -105,7 +106,7 @@ export function OrderForm({
         return {
           rawMaterialId: rm.id,
           unitQty: existing?.unitQty ?? "",
-          unitName: existing?.unitName ?? "",
+          unitName: normalizeMaterialUnit(existing?.unitName ?? ""),
           notes: existing?.notes ?? "",
           description: existing?.description ?? "",
           timing: existing?.timing ?? "",

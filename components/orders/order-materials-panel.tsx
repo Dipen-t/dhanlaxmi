@@ -46,7 +46,7 @@ const PREDEFINED_UNITS = [
   "boxes",
   "bottles",
   "plate",
-  "persons",
+  "boys",
 ] as const;
 
 type OrderMaterialsPanelProps = {
