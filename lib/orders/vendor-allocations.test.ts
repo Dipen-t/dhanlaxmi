@@ -17,11 +17,12 @@ test("split quantities add correctly and each vendor receives only their own sha
   assert.equal(expandVendorAllocations([item]).length, 2);
 });
 
-test("edits preserve the existing vendor update policy and removals keep the correct vendor", () => {
+test("edits notify only vendors whose share changed; removals keep the correct vendor", () => {
   const edited = { ...order, rawMaterials: [{ ...item, unitQty: "8", vendorAllocations: [{ vendorId: 10, unitQty: "2" }, { vendorId: 20, unitQty: "6" }] }] };
-  assert.deepEqual(planVendorChanges(order, edited).updates.map(group => [group.vendorId, group.items[0].unitQty]), [[10, "2"], [20, "6"]]);
+  assert.deepEqual(planVendorChanges(order, edited).updates.map(group => [group.vendorId, group.items[0].unitQty]), [[20, "6"]]);
   const removed = { ...order, rawMaterials: [{ ...item, unitQty: "2", vendorAllocations: [{ vendorId: 10, unitQty: "2" }] }] };
   assert.deepEqual(planVendorChanges(order, removed).removed.map(group => group.vendorId), [20]);
+  assert.deepEqual(planVendorChanges(order, removed).updates, []);
   assert.deepEqual(planVendorChanges(order, { ...order, rawMaterials: [{ ...item, vendorAllocations: [...item.vendorAllocations].reverse() }] }), { updates: [], removed: [] });
 });
 
@@ -36,14 +37,14 @@ test("legacy single-vendor orders remain valid and malformed splits are rejected
   for (const values of [[{ vendorId: 1, unitQty: "-1" }], [{ vendorId: 1, unitQty: "NaN" }], [{ vendorId: 1, unitQty: "0.0001" }], [{ vendorId: 1, unitQty: "2" }, { vendorId: 1, unitQty: "5" }]]) assert.throws(() => normalizeAllocations(values));
 });
 
-test("three waiter vendors: 100 to zero cancels only that vendor and preserves the other two", () => {
+test("three waiter vendors: 100 to zero cancels only that vendor and does not re-ping the other two", () => {
   const allocations = [10, 20, 30].map(vendorId => ({ vendorId, unitQty: "100" }));
   const before = { ...order, rawMaterials: [{ ...item, unitQty: "300", vendorAllocations: allocations }] };
   for (const vendorAllocations of [allocations.filter(row => row.vendorId !== 20), allocations.map(row => row.vendorId === 20 ? { ...row, unitQty: "0" } : row)]) {
     const next = { ...before, rawMaterials: [{ ...item, unitQty: "200", vendorAllocations }] };
     const plan = planVendorChanges(before, next);
     assert.deepEqual(plan.removed.map(group => group.vendorId), [20]);
-    assert.deepEqual(plan.updates.map(group => [group.vendorId, group.items[0].unitQty]), [[10, "100"], [30, "100"]]);
+    assert.deepEqual(plan.updates, []);
     assert(!groupMaterialsByVendorTiming(next.rawMaterials, next.mealType).some(group => group.vendorId === 20));
     assert.equal(vendorCancellationTemplateParams(before, "dinner", before.venue, plan.removed[0].items, new Map([[1, "Waiter supply"]]))[2], `1) Waiter supply: 0 boys (${VENDOR_CANCELLATION_MESSAGE})`);
   }

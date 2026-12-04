@@ -5,7 +5,7 @@ import { orders, orderWhatsappMessages as messages, rawMaterials, vendors } from
 import { sendWhatsAppPlainText, sendWhatsAppTemplateMessage, type WhatsAppResult } from "@/lib/whatsapp";
 import { normalizeWhatsAppHubPhone } from "@/lib/whatsapp-phone";
 import { groupMaterialsByVendorTiming, vendorScheduleLabel } from "./vendor-timing";
-import { menuNotificationChanged, planCustomerNotifications, planVendorChanges, vendorCancellationTemplateParams, vendorTemplateParams, VENDOR_ORDER_TEMPLATE, type NotificationOrder } from "./notification-plan";
+import { planCustomerNotifications, planVendorChanges, vendorCancellationTemplateParams, vendorTemplateParams, VENDOR_ORDER_TEMPLATE, type NotificationOrder } from "./notification-plan";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type Message = typeof messages.$inferSelect;
@@ -31,10 +31,18 @@ async function insertDrafts(transaction: Transaction, drafts: Draft[]) {
 }
 
 export async function queueCustomerNotifications(transaction: Transaction, before: NotificationOrder | null, next: NotificationOrder) {
-  if (before && !menuNotificationChanged(before, next)) return [];
+  const drafts = planCustomerNotifications(before, next);
+  if (!drafts.length) return [];
   await transaction.select({ id: orders.id }).from(orders).where(eq(orders.id, next.id)).for("update");
-  await transaction.update(messages).set({ status: "superseded", updatedAt: new Date() }).where(and(eq(messages.orderId, next.id), inArray(messages.recipientKind, ["customer", "manager"]), inArray(messages.status, ["queued", "failed", "unknown"])));
-  return insertDrafts(transaction, planCustomerNotifications(before, next));
+  // Supersede only recipients we are about to re-queue, so unchanged phones keep their prior send.
+  const phones = [...new Set(drafts.map((draft) => draft.phone))];
+  await transaction.update(messages).set({ status: "superseded", updatedAt: new Date() }).where(and(
+    eq(messages.orderId, next.id),
+    inArray(messages.recipientKind, ["customer", "manager"]),
+    inArray(messages.phone, phones),
+    inArray(messages.status, ["queued", "failed", "unknown"]),
+  ));
+  return insertDrafts(transaction, drafts);
 }
 
 export async function queueVendorNotifications(transaction: Transaction, before: NotificationOrder | null, next: NotificationOrder) {
@@ -50,15 +58,20 @@ export async function queueVendorNotifications(transaction: Transaction, before:
   const warnings: string[] = [];
   const customerPhone = normalizeWhatsAppHubPhone(next.customerPhone ?? "");
   const customer2Phone = normalizeWhatsAppHubPhone(next.customer2Phone ?? "");
-  for (const group of groupMaterialsByVendorTiming(next.rawMaterials, next.mealType).filter(group => affected.includes(group.vendorId))) {
+  const previousVendorIds = new Set(
+    before ? groupMaterialsByVendorTiming(before.rawMaterials, before.mealType).map((group) => group.vendorId) : [],
+  );
+  // Only vendors whose kitchen items changed (or are newly assigned).
+  for (const group of plan.updates) {
     const vendor = contacts.find(contact => contact.id === group.vendorId);
     if (!vendor) continue;
     const vendorPhone = normalizeWhatsAppHubPhone(vendor.phone);
     const matchesCustomer =
       (customerPhone !== null && customerPhone === vendorPhone) ||
       (customer2Phone !== null && customer2Phone === vendorPhone);
-    drafts.push({ orderId: next.id, recipientKind: "vendor", vendorId: vendor.id, recipientName: vendor.name, phone: vendor.phone, kind: before ? "vendor_update" : "vendor_order",
-      payload: { mode: "template", template: VENDOR_ORDER_TEMPLATE, params: vendorTemplateParams(next, group.timing, group.items, names, vendor.deliveryLocation === "godown" ? "Godown" : next.venue, before !== null) },
+    const isUpdate = before !== null && previousVendorIds.has(group.vendorId);
+    drafts.push({ orderId: next.id, recipientKind: "vendor", vendorId: vendor.id, recipientName: vendor.name, phone: vendor.phone, kind: isUpdate ? "vendor_update" : "vendor_order",
+      payload: { mode: "template", template: VENDOR_ORDER_TEMPLATE, params: vendorTemplateParams(next, group.timing, group.items, names, vendor.deliveryLocation === "godown" ? "Godown" : next.venue, isUpdate) },
       status: matchesCustomer ? "failed" : "queued", lastError: matchesCustomer ? "Vendor and customer have the same phone number. Correct the vendor contact before retrying." : null });
   }
   for (const group of plan.removed) {

@@ -26,23 +26,40 @@ const before: NotificationOrder = {
   menuDishes: [{ dishId: 3, name: "Soup", categoryId: 1, categoryName: "Soups" }],
 };
 
-test("all assigned vendors receive their list when order is edited; identical saves do nothing", () => {
+test("only vendors whose kitchen items changed are notified; identical saves do nothing", () => {
   assert.deepEqual(planVendorChanges(before, before), { updates: [], removed: [] });
   assert.equal(planVendorChanges(before, { ...before, rawMaterials: [...before.rawMaterials].reverse() }).updates.length, 0);
   const edited = { ...before, rawMaterials: before.rawMaterials.map(item => item.vendorId === 10 ? { ...item, unitQty: "120" } : item) };
-  assert.deepEqual(planVendorChanges(before, edited).updates.map(group => group.vendorId), [10, 20]);
+  assert.deepEqual(planVendorChanges(before, edited).updates.map(group => group.vendorId), [10]);
   assert.equal(menuNotificationChanged(before, edited), false);
+  assert.deepEqual(planCustomerNotifications(before, edited), []);
 });
 
-test("removed/replaced vendor assignments are flagged for manual contact and remaining vendors receive updates", () => {
+test("new vendor assignment notifies only that vendor; removed vendor is flagged separately", () => {
   const next = { ...before, rawMaterials: before.rawMaterials.map(item => item.vendorId === 10 ? { ...item, vendorId: 30 } : item) };
   assert.deepEqual(planVendorChanges(before, next).removed.map(group => group.vendorId), [10]);
-  assert.deepEqual(planVendorChanges(before, next).updates.map(group => group.vendorId), [30, 20]);
+  assert.deepEqual(planVendorChanges(before, next).updates.map(group => group.vendorId), [30]);
+  assert.equal(menuNotificationChanged(before, next), false);
+  assert.deepEqual(planCustomerNotifications(before, next), []);
 });
 
-test("schedule and plate-count changes notify all vendors without scaling quantities", () => {
-  for (const next of [{ ...before, date: "2026-12-19" }, { ...before, venue: "New venue" }, { ...before, extraPlates: 10 }]) assert.deepEqual(planVendorChanges(before, next).updates.map(group => group.vendorId), [10, 20]);
+test("order schedule or plate changes notify customers only, not vendors", () => {
+  for (const next of [{ ...before, date: "2026-12-19" }, { ...before, venue: "New venue" }, { ...before, extraPlates: 10 }]) {
+    assert.deepEqual(planVendorChanges(before, next).updates, []);
+    assert.equal(menuNotificationChanged(before, next), true);
+    assert.ok(planCustomerNotifications(before, next).length > 0);
+  }
   assert.equal(before.rawMaterials[0].unitQty, "100");
+});
+
+test("unchanged order content does not resend the same customer WhatsApp", () => {
+  assert.deepEqual(planCustomerNotifications(before, before), []);
+  assert.deepEqual(planCustomerNotifications(before, { ...before, customer2Name: "New name only" }), []);
+  const newPhone = { ...before, customer2Name: "Priya", customer2Phone: "9123456789" };
+  const messages = planCustomerNotifications(before, newPhone);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].phone, "9123456789");
+  assert.equal(messages[0].kind, "menu_update");
 });
 
 test("materials stay numbered in 6 slots; description and hi-tea stay on the line", () => {
@@ -193,6 +210,18 @@ test("menu notifications avoid duplicating Sunny and still notify him when custo
   }
 });
 
+test("phone-only customer edits do not resend menu when content is unchanged", () => {
+  const withTwo: NotificationOrder = {
+    ...before,
+    customer2Name: "Priya",
+    customer2Phone: "9123456789",
+  };
+  assert.equal(menuNotificationChanged(withTwo, { ...withTwo, customerPhone: "9988776655" }), false);
+  const swapped = planCustomerNotifications(withTwo, { ...withTwo, customerPhone: "9988776655" });
+  assert.equal(swapped.length, 1);
+  assert.equal(swapped[0].phone, "9988776655");
+});
+
 test("notifies both Customer 1 and Customer 2 when both numbers are present without duplicating identical phones", () => {
   const orderWithTwo: NotificationOrder = {
     ...before,
@@ -245,9 +274,10 @@ test("notifies both Customer 1 and Customer 2 when both numbers are present with
   assert.equal(sunnyCustomer2Messages.filter(m => m.recipientKind === "customer").length, 1);
 });
 
-test("changing customer 2 name or phone triggers menuNotificationChanged", () => {
+test("customer 2 phone/name alone does not count as menu content change", () => {
   const base: NotificationOrder = { ...before, customer2Name: "Priya", customer2Phone: "9123456789" };
-  assert.equal(menuNotificationChanged(base, { ...base, customer2Phone: "9988776655" }), true);
-  assert.equal(menuNotificationChanged(base, { ...base, customer2Name: "Anjali" }), true);
+  assert.equal(menuNotificationChanged(base, { ...base, customer2Phone: "9988776655" }), false);
+  assert.equal(menuNotificationChanged(base, { ...base, customer2Name: "Anjali" }), false);
   assert.equal(menuNotificationChanged(base, base), false);
+  assert.equal(menuNotificationChanged(base, { ...base, venue: "New hall" }), true);
 });

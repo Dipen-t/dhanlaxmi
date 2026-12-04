@@ -705,7 +705,6 @@ export async function addExtraPlates(formData: FormData) {
   if (!Number.isSafeInteger(id) || id <= 0) return { error: "Invalid order." };
   if (!Number.isSafeInteger(additionalPlates) || additionalPlates < 1 || additionalPlates > 100000) return { error: "Enter between 1 and 100,000 extra plates." };
   try {
-    await ensureWhatsappOutbox();
     const result = await db.transaction(async transaction => {
       await transaction.select({ id: orders.id }).from(orders).where(eq(orders.id, id)).for("update");
       const order = await transaction.query.orders.findFirst({ where: eq(orders.id, id), with: orderDetailWith });
@@ -716,14 +715,10 @@ export async function addExtraPlates(formData: FormData) {
       const totalAmount = calculateTotalWithExtraPlates(order.numberOfPersons, newExtraPlates, order.perPlateAmount);
       if (totalAmount === null) return { error: "The updated plate count or total amount is too large." };
       await transaction.update(orders).set({ extraPlates: newExtraPlates, totalAmount, isPaymentAmount: true, updatedAt: new Date() }).where(eq(orders.id, id));
-      const before = serializeOrder(order);
-      const next = { ...before, extraPlates: newExtraPlates, totalAmount };
-      await queueCustomerNotifications(transaction, before, next);
-      await queueVendorNotifications(transaction, before, next);
+      // Extra plates updates totals only — no WhatsApp to customer or vendors.
       return { success: true as const, extraPlates: newExtraPlates, totalPlates, totalAmount };
     });
     if (result.error) return result;
-    after(async () => { await dispatchOrderMessages(id); });
     revalidatePath("/orders");
     revalidatePath(`/orders/${id}/edit`);
     revalidatePath(`/orders/${id}/finance`);

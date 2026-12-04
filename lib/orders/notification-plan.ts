@@ -46,32 +46,25 @@ function materialKey(items: NotificationMaterial[]) {
 export function planVendorChanges(before: NotificationOrder | null, next: NotificationOrder) {
   const oldGroups = before ? groupMaterialsByVendorTiming(before.rawMaterials, before.mealType) : [];
   const newGroups = groupMaterialsByVendorTiming(next.rawMaterials, next.mealType);
-  const scheduleChanged = !!before && (before.date !== next.date || before.venue !== next.venue || before.mealType !== next.mealType || before.numberOfPersons + before.extraPlates !== next.numberOfPersons + next.extraPlates);
 
-  // Check if anything changed at all across any vendor group.
-  const anyGroupChanged = oldGroups.some(old => !newGroups.some(group => group.vendorId === old.vendorId)) || newGroups.some(group => {
-    const previous = oldGroups.find(old => old.vendorId === group.vendorId);
-    return !previous || scheduleChanged || materialKey(previous.items) !== materialKey(group.items);
-  });
+  // Kitchen/vendor item changes only — order fields (date/venue/plates/menu) do not fan out to vendors.
+  const updates = !before
+    ? newGroups
+    : newGroups.filter((group) => {
+        const previous = oldGroups.find((old) => old.vendorId === group.vendorId);
+        if (!previous) return true; // newly assigned vendor
+        return materialKey(previous.items) !== materialKey(group.items);
+      });
 
-  // When editing (before != null) and something changed, resend the complete list
-  // to ALL vendors so every vendor sees the full updated picture — not just the
-  // vendors whose own items changed.
-  const updates = newGroups.filter(() => {
-    if (!before) {
-      // New order: only send to vendors that have items.
-      return true;
-    }
-    // Edit: if anything changed anywhere, notify ALL vendor groups.
-    if (anyGroupChanged) return true;
-    // Nothing changed at all — skip.
-    return false;
-  });
-
-  const removed = oldGroups.flatMap(group => {
-    const items = group.items.filter(old => !newGroups.some(current =>
-      current.vendorId === group.vendorId && current.items.some(item => item.rawMaterialId === old.rawMaterialId),
-    ));
+  const removed = oldGroups.flatMap((group) => {
+    const items = group.items.filter(
+      (old) =>
+        !newGroups.some(
+          (current) =>
+            current.vendorId === group.vendorId &&
+            current.items.some((item) => item.rawMaterialId === old.rawMaterialId),
+        ),
+    );
     return items.length ? [{ ...group, items }] : [];
   });
   return { updates, removed };
@@ -101,13 +94,9 @@ export function selectedMenuText(order: NotificationOrder) {
   return lines.join("\n");
 }
 
+/** True when customer-facing order/menu content changed (not kitchen items, not phone-only edits). */
 export function menuNotificationChanged(before: NotificationOrder, next: NotificationOrder) {
-  return (
-    selectedMenuText(before) !== selectedMenuText(next) ||
-    before.customerPhone !== next.customerPhone ||
-    (before.customer2Phone ?? null) !== (next.customer2Phone ?? null) ||
-    (before.customer2Name ?? null) !== (next.customer2Name ?? null)
-  );
+  return selectedMenuText(before) !== selectedMenuText(next);
 }
 
 export function selectedMenuTemplateParams(order: NotificationOrder, customName?: string | null): string[] {
@@ -127,15 +116,33 @@ export type CustomerNotificationDraft = {
 };
 
 export function planCustomerNotifications(before: NotificationOrder | null, next: NotificationOrder): CustomerNotificationDraft[] {
-  if (before && !menuNotificationChanged(before, next)) return [];
   const drafts: CustomerNotificationDraft[] = [];
   const hasMenu = next.menuDishes.length > 0 || !!normalizeHiTeaNotes(next.hiTeaNotes);
+  const contentChanged = !before || menuNotificationChanged(before, next);
 
   const phone1 = normalizeWhatsAppHubPhone(next.customerPhone ?? "");
   const phone2 = normalizeWhatsAppHubPhone(next.customer2Phone ?? "");
+  const previousPhones = new Set(
+    before
+      ? [
+          normalizeWhatsAppHubPhone(before.customerPhone ?? ""),
+          normalizeWhatsAppHubPhone(before.customer2Phone ?? ""),
+        ].filter((phone): phone is string => Boolean(phone))
+      : [],
+  );
+
+  // Same content + same phones → do not resend (avoids duplicate customer WhatsApp).
+  // Same content + newly added phone → send menu once to that new number only.
+  function shouldNotifyPhone(phone: string | null): boolean {
+    if (!phone || phone === BOOKING_MANAGER_PHONE) return false;
+    if (!before) return true;
+    if (!hasMenu) return false;
+    if (contentChanged) return true;
+    return !previousPhones.has(phone);
+  }
 
   // Customer 1
-  if (phone1 && phone1 !== BOOKING_MANAGER_PHONE && (!before || hasMenu)) {
+  if (shouldNotifyPhone(phone1)) {
     drafts.push({
       orderId: next.id,
       recipientKind: "customer",
@@ -149,7 +156,7 @@ export function planCustomerNotifications(before: NotificationOrder | null, next
   }
 
   // Customer 2 (if present, not Sunny, and distinct from Customer 1)
-  if (phone2 && phone2 !== BOOKING_MANAGER_PHONE && phone2 !== phone1 && (!before || hasMenu)) {
+  if (shouldNotifyPhone(phone2) && phone2 !== phone1) {
     drafts.push({
       orderId: next.id,
       recipientKind: "customer",
@@ -162,8 +169,8 @@ export function planCustomerNotifications(before: NotificationOrder | null, next
     });
   }
 
-  // Manager Sunny
-  if (hasMenu) {
+  // Manager Sunny — only when menu/order content changed (or first save with a menu).
+  if (hasMenu && (!before || contentChanged)) {
     drafts.push({
       orderId: next.id,
       recipientKind: "manager",
