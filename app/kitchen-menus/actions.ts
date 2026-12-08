@@ -11,6 +11,7 @@ import {
   kitchenMenus,
 } from "@/db/schema";
 import { parseEventDate } from "@/lib/orders/event-date";
+import { sortKitchenMenus } from "@/lib/kitchen-menus/sort-menus";
 
 export type KitchenDishItem = {
   id: number;
@@ -74,7 +75,7 @@ export async function getKitchenMenus(): Promise<KitchenMenuSummary[]> {
     orderBy: asc(kitchenMenus.name),
   });
 
-  return rows.map((menu) => ({
+  return sortKitchenMenus(rows).map((menu) => ({
     id: menu.id,
     name: menu.name,
     venue: menu.venue,
