@@ -148,6 +148,13 @@
       "when": 1796113394843,
       "tag": "0020_material_vendor_allocations",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796710375297,
+      "tag": "0021_order_vedi_pricing",
+      "breakpoints": true
     }
   ]
 }

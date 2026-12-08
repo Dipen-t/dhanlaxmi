@@ -58,6 +58,8 @@ export const orders = pgTable("orders", {
   numberOfPersons: integer("number_of_persons").notNull(),
   extraPlates: integer("extra_plates").notNull().default(0),
   perPlateAmount: integer("per_plate_amount"),
+  vediPlates: integer("vedi_plates").notNull().default(0),
+  vediPerPlateAmount: integer("vedi_per_plate_amount").notNull().default(0),
   mealType: mealTypeEnum("meal_type").notNull(),
   totalAmount: integer("total_amount"),
   isPaymentAmount: boolean("is_payment_amount").notNull().default(false),

@@ -28,7 +28,7 @@ import {
   type OrderMaterialDraft,
 } from "@/components/orders/order-materials-panel";
 import { PersonsStepper } from "@/components/orders/persons-stepper";
-import { calculateTotalWithExtraPlates } from "@/lib/orders/pricing";
+import { calculateTotalWithExtraPlates, calculateVediTotal } from "@/lib/orders/pricing";
 import { eventDateString } from "@/lib/orders/event-date";
 import { buildOrderDishCatalog } from "@/lib/orders/dish-category-order";
 import { normalizeMaterialUnit } from "@/lib/orders/vendor-allocations";
@@ -83,6 +83,11 @@ export function OrderForm({
     }
     return "";
   });
+  const [vediPlatesDisplay, setVediPlatesDisplay] = useState(order?.vediPlates ? String(order.vediPlates) : "");
+  const [vediRateDisplay, setVediRateDisplay] = useState(order?.vediPerPlateAmount ? order.vediPerPlateAmount.toLocaleString("en-IN") : "");
+  const vediPlates = Number(vediPlatesDisplay);
+  const vediPerPlateAmount = Number(vediRateDisplay.replace(/\D/g, ""));
+  const vediTotal = calculateVediTotal(vediPlates, vediPerPlateAmount);
   const perPlateAmount = Number(perPlateAmountDisplay.replace(/\D/g, ""));
   const extraPlates = order?.extraPlates ?? 0;
   const totalPlateCount = plateCount + extraPlates;
@@ -258,6 +263,8 @@ export function OrderForm({
       venue: String(formData.get("venue") || ""),
       numberOfPersons: Number(formData.get("numberOfPersons")),
       perPlateAmount,
+      vediPlates,
+      vediPerPlateAmount,
       mealType,
       discount: finalDiscount,
       customerName: String(formData.get("customerName") || "").trim(),
@@ -557,9 +564,49 @@ export function OrderForm({
               </div>
             </div>
 
-            <div className="min-w-0 sm:col-span-2">
+            <div className="min-w-0">
+              <label htmlFor="order-vedi-plates" className="mb-1.5 block text-sm font-medium text-foreground">
+                VEDI No. of plates (Optional)
+              </label>
+              <input
+                id="order-vedi-plates"
+                name="vediPlates"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={100000}
+                step={1}
+                value={vediPlatesDisplay}
+                onChange={event => { dirtyRef.current = true; setVediPlatesDisplay(event.target.value); }}
+                className="w-full min-w-0 rounded-lg border border-border bg-background px-3 py-2.5 text-base text-foreground outline-none transition-colors placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-ring/30"
+                placeholder="e.g. 50"
+              />
+            </div>
+
+            <div className="min-w-0">
+              <label htmlFor="order-vedi-per-plate" className="mb-1.5 block text-sm font-medium text-foreground">
+                VEDI per plate (₹)
+              </label>
+              <input
+                id="order-vedi-per-plate"
+                name="vediPerPlateAmount"
+                type="text"
+                inputMode="numeric"
+                required={vediPlates > 0}
+                value={vediRateDisplay}
+                onChange={event => {
+                  dirtyRef.current = true;
+                  const raw = event.target.value.replace(/\D/g, "");
+                  setVediRateDisplay(raw ? Number(raw).toLocaleString("en-IN") : "");
+                }}
+                className="w-full min-w-0 rounded-lg border border-border bg-background px-3 py-2.5 text-base text-foreground outline-none transition-colors placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-ring/30"
+                placeholder="e.g. 200"
+              />
+            </div>
+
+            <div className="min-w-0">
               <div className="rounded-xl border border-primary/20 bg-primary-soft/35 px-4 py-3">
-                <p className="text-xs font-medium text-muted">Calculated total</p>
+                <p className="text-xs font-medium text-muted">Total Amount</p>
                 <output
                   htmlFor="order-persons order-per-plate-amount"
                   aria-live="polite"
@@ -571,6 +618,18 @@ export function OrderForm({
                   {totalPlateCount.toLocaleString("en-IN")} plates
                   {extraPlates > 0 ? ` (${plateCount.toLocaleString("en-IN")} original + ${extraPlates.toLocaleString("en-IN")} extra)` : ""}
                   {" × "}{perPlateAmount > 0 ? `₹${perPlateAmount.toLocaleString("en-IN")}` : "rate required"}
+                </p>
+              </div>
+            </div>
+
+            <div className="min-w-0">
+              <div className="rounded-xl border border-primary/20 bg-primary-soft/35 px-4 py-3">
+                <p className="text-xs font-medium text-muted">VEDI Total</p>
+                <output htmlFor="order-vedi-plates order-vedi-per-plate" aria-live="polite" className="mt-1 block text-2xl font-semibold tabular-nums text-foreground">
+                  {vediTotal === null ? "—" : `₹${vediTotal.toLocaleString("en-IN")}`}
+                </output>
+                <p className="mt-1 text-xs text-muted">
+                  {vediPlates.toLocaleString("en-IN")} VEDI plates × {vediPerPlateAmount > 0 ? `₹${vediPerPlateAmount.toLocaleString("en-IN")}` : vediPlates > 0 ? "rate required" : "₹0"}
                 </p>
               </div>
             </div>

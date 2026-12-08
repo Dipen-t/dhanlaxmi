@@ -12,7 +12,7 @@ import {
   orderRawMaterials,
   rawMaterials as rawMaterialsTable,
 } from "@/db/schema";
-import { calculatePlateTotal, calculateTotalWithExtraPlates } from "@/lib/orders/pricing";
+import { calculatePlateTotal, calculateTotalWithExtraPlates, calculateVediTotal } from "@/lib/orders/pricing";
 import { eventDateString, parseEventDate } from "@/lib/orders/event-date";
 import { allocationTotal, normalizeAllocations, normalizeMaterialUnit, type VendorAllocation } from "@/lib/orders/vendor-allocations";
 import { HI_TEA_NOTES_LIMIT, normalizeHiTeaNotes } from "@/lib/orders/hi-tea";
@@ -51,6 +51,8 @@ export type OrderRecord = {
   numberOfPersons: number;
   extraPlates: number;
   perPlateAmount: number | null;
+  vediPlates?: number;
+  vediPerPlateAmount?: number;
   mealType: MealType;
   totalAmount: number | null;
   discount: string | null;
@@ -83,6 +85,8 @@ function serializeOrder(order: {
   numberOfPersons: number;
   extraPlates: number;
   perPlateAmount: number | null;
+  vediPlates?: number;
+  vediPerPlateAmount?: number;
   mealType: MealType;
   totalAmount: number | null;
   discount: string | null;
@@ -144,6 +148,8 @@ function serializeOrder(order: {
     numberOfPersons: order.numberOfPersons,
     extraPlates: order.extraPlates,
     perPlateAmount: order.perPlateAmount,
+    vediPlates: order.vediPlates ?? 0,
+    vediPerPlateAmount: order.vediPerPlateAmount ?? 0,
     mealType: order.mealType,
     totalAmount: order.totalAmount,
     discount: order.discount,
@@ -318,6 +324,8 @@ export type OrderInput = {
   venue: string;
   numberOfPersons: number;
   perPlateAmount: number;
+  vediPlates?: number;
+  vediPerPlateAmount?: number;
   mealType: string;
   discount?: string;
   customerName?: string;
@@ -410,6 +418,9 @@ export async function createOrder(data: OrderInput) {
   const numberOfPersons = Number(data.numberOfPersons);
   const perPlateAmount = Number(data.perPlateAmount);
   const mealType = data.mealType || "";
+  const vediPlates = Number(data.vediPlates ?? 0);
+  const vediPerPlateAmount = Number(data.vediPerPlateAmount ?? 0);
+  if (calculateVediTotal(vediPlates, vediPerPlateAmount) === null) return { error: "Enter valid VEDI plates and a per-plate amount for them." };
   const totalAmount = calculatePlateTotal(numberOfPersons, perPlateAmount);
   const discount = data.discount?.trim() || null;
   const customerName = data.customerName?.trim() || null;
@@ -477,6 +488,8 @@ export async function createOrder(data: OrderInput) {
         venue,
         numberOfPersons,
         perPlateAmount,
+        vediPlates,
+        vediPerPlateAmount,
         mealType: mealType as MealType,
         totalAmount,
         discount,
@@ -546,6 +559,9 @@ export async function updateOrder(data: OrderInput) {
         },
       })
     : null;
+  const vediPlates = Number(data.vediPlates ?? existingOrder?.vediPlates ?? 0);
+  const vediPerPlateAmount = Number(data.vediPerPlateAmount ?? existingOrder?.vediPerPlateAmount ?? 0);
+  if (calculateVediTotal(vediPlates, vediPerPlateAmount) === null) return { error: "Enter valid VEDI plates and a per-plate amount for them." };
   const extraPlates = existingOrder?.extraPlates ?? 0;
   const totalAmount = calculateTotalWithExtraPlates(numberOfPersons, extraPlates, perPlateAmount);
   const discount = data.discount?.trim() || null;
@@ -617,6 +633,8 @@ export async function updateOrder(data: OrderInput) {
           venue,
           numberOfPersons,
           perPlateAmount,
+          vediPlates,
+          vediPerPlateAmount,
           mealType: mealType as MealType,
           totalAmount: currentTotalAmount,
           discount,

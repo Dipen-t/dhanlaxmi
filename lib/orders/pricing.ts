@@ -27,3 +27,9 @@ export function calculateTotalWithExtraPlates(
   if (!Number.isInteger(extraPlates) || extraPlates < 0) return null;
   return calculatePlateTotal(originalPlates + extraPlates, perPlateAmount);
 }
+
+export function calculateVediTotal(plates: number, rate: number) {
+  if (!Number.isInteger(plates) || plates < 0 || plates > 100_000 ||
+      !Number.isInteger(rate) || rate < 0 || rate > POSTGRES_INTEGER_MAX) return null;
+  return plates === 0 ? 0 : calculatePlateTotal(plates, rate);
+}
