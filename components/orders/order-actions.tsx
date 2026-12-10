@@ -31,7 +31,7 @@ export function OrderActions({
   const currentPlateCount = order.numberOfPersons + order.extraPlates;
   const updatedPlateCount = currentPlateCount + (Number.isSafeInteger(additionalPlateCount) ? additionalPlateCount : 0);
   const updatedTotal = order.perPlateAmount && additionalPlateCount > 0
-    ? updatedPlateCount * order.perPlateAmount
+    ? updatedPlateCount * order.perPlateAmount + (order.vediPlates ?? 0) * (order.vediPerPlateAmount ?? 0)
     : null;
 
   function openDeleteDialog() {

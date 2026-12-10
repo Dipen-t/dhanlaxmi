@@ -155,6 +155,13 @@
       "when": 1796710375297,
       "tag": "0021_order_vedi_pricing",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796720000000,
+      "tag": "0022_order_total_include_vedi",
+      "breakpoints": true
     }
   ]
 }

@@ -28,7 +28,7 @@ import {
   type OrderMaterialDraft,
 } from "@/components/orders/order-materials-panel";
 import { PersonsStepper } from "@/components/orders/persons-stepper";
-import { calculateTotalWithExtraPlates, calculateVediTotal } from "@/lib/orders/pricing";
+import { calculateOrderTotal, calculateTotalWithExtraPlates, calculateVediTotal } from "@/lib/orders/pricing";
 import { eventDateString } from "@/lib/orders/event-date";
 import { buildOrderDishCatalog } from "@/lib/orders/dish-category-order";
 import { normalizeMaterialUnit } from "@/lib/orders/vendor-allocations";
@@ -91,7 +91,8 @@ export function OrderForm({
   const perPlateAmount = Number(perPlateAmountDisplay.replace(/\D/g, ""));
   const extraPlates = order?.extraPlates ?? 0;
   const totalPlateCount = plateCount + extraPlates;
-  const calculatedTotal = calculateTotalWithExtraPlates(plateCount, extraPlates, perPlateAmount);
+  const platesSubtotal = calculateTotalWithExtraPlates(plateCount, extraPlates, perPlateAmount);
+  const calculatedTotal = calculateOrderTotal(plateCount, extraPlates, perPlateAmount, vediPlates, vediPerPlateAmount);
   const [selectedDishIds, setSelectedDishIds] = useState<number[]>(order?.dishIds ?? []);
   const [hiTeaNotes, setHiTeaNotes] = useState(order?.hiTeaNotes ?? "");
   const orderedMenuCatalog = useMemo(() => buildOrderDishCatalog(menuCatalog), [menuCatalog]);
@@ -604,15 +605,15 @@ export function OrderForm({
               />
             </div>
 
-            <div className="min-w-0">
-              <div className="rounded-xl border border-primary/20 bg-primary-soft/35 px-4 py-3">
-                <p className="text-xs font-medium text-muted">Total Amount</p>
+            <div className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-3">
+              <div className="rounded-xl border border-border bg-background px-4 py-3">
+                <p className="text-xs font-medium text-muted">Plates Total</p>
                 <output
                   htmlFor="order-persons order-per-plate-amount"
                   aria-live="polite"
                   className="mt-1 block text-2xl font-semibold tabular-nums text-foreground"
                 >
-                  {calculatedTotal === null ? "—" : `₹${calculatedTotal.toLocaleString("en-IN")}`}
+                  {platesSubtotal === null ? "—" : `₹${platesSubtotal.toLocaleString("en-IN")}`}
                 </output>
                 <p className="mt-1 text-xs text-muted">
                   {totalPlateCount.toLocaleString("en-IN")} plates
@@ -620,10 +621,8 @@ export function OrderForm({
                   {" × "}{perPlateAmount > 0 ? `₹${perPlateAmount.toLocaleString("en-IN")}` : "rate required"}
                 </p>
               </div>
-            </div>
 
-            <div className="min-w-0">
-              <div className="rounded-xl border border-primary/20 bg-primary-soft/35 px-4 py-3">
+              <div className="rounded-xl border border-border bg-background px-4 py-3">
                 <p className="text-xs font-medium text-muted">VEDI Total</p>
                 <output htmlFor="order-vedi-plates order-vedi-per-plate" aria-live="polite" className="mt-1 block text-2xl font-semibold tabular-nums text-foreground">
                   {vediTotal === null ? "—" : `₹${vediTotal.toLocaleString("en-IN")}`}
@@ -631,6 +630,18 @@ export function OrderForm({
                 <p className="mt-1 text-xs text-muted">
                   {vediPlates.toLocaleString("en-IN")} VEDI plates × {vediPerPlateAmount > 0 ? `₹${vediPerPlateAmount.toLocaleString("en-IN")}` : vediPlates > 0 ? "rate required" : "₹0"}
                 </p>
+              </div>
+
+              <div className="rounded-xl border border-primary/30 bg-primary-soft/50 px-4 py-3">
+                <p className="text-xs font-medium text-muted">Total Amount</p>
+                <output
+                  htmlFor="order-persons order-per-plate-amount order-vedi-plates order-vedi-per-plate"
+                  aria-live="polite"
+                  className="mt-1 block text-2xl font-bold tabular-nums text-foreground"
+                >
+                  {calculatedTotal === null ? "—" : `₹${calculatedTotal.toLocaleString("en-IN")}`}
+                </output>
+                <p className="mt-1 text-xs text-muted">Plates Total + VEDI Total</p>
               </div>
             </div>
 

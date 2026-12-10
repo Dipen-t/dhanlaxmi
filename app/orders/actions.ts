@@ -12,7 +12,7 @@ import {
   orderRawMaterials,
   rawMaterials as rawMaterialsTable,
 } from "@/db/schema";
-import { calculatePlateTotal, calculateTotalWithExtraPlates, calculateVediTotal } from "@/lib/orders/pricing";
+import { calculateOrderTotal, calculatePlateTotal, calculateVediTotal, resolveOrderTotal } from "@/lib/orders/pricing";
 import { eventDateString, parseEventDate } from "@/lib/orders/event-date";
 import { allocationTotal, normalizeAllocations, normalizeMaterialUnit, type VendorAllocation } from "@/lib/orders/vendor-allocations";
 import { HI_TEA_NOTES_LIMIT, normalizeHiTeaNotes } from "@/lib/orders/hi-tea";
@@ -151,7 +151,7 @@ function serializeOrder(order: {
     vediPlates: order.vediPlates ?? 0,
     vediPerPlateAmount: order.vediPerPlateAmount ?? 0,
     mealType: order.mealType,
-    totalAmount: order.totalAmount,
+    totalAmount: resolveOrderTotal(order),
     discount: order.discount,
     customerName: order.customerName,
     customerPhone: order.customerPhone,
@@ -421,7 +421,7 @@ export async function createOrder(data: OrderInput) {
   const vediPlates = Number(data.vediPlates ?? 0);
   const vediPerPlateAmount = Number(data.vediPerPlateAmount ?? 0);
   if (calculateVediTotal(vediPlates, vediPerPlateAmount) === null) return { error: "Enter valid VEDI plates and a per-plate amount for them." };
-  const totalAmount = calculatePlateTotal(numberOfPersons, perPlateAmount);
+  const totalAmount = calculateOrderTotal(numberOfPersons, 0, perPlateAmount, vediPlates, vediPerPlateAmount);
   const discount = data.discount?.trim() || null;
   const customerName = data.customerName?.trim() || null;
   const customerPhone = data.customerPhone?.trim() || null;
@@ -563,7 +563,7 @@ export async function updateOrder(data: OrderInput) {
   const vediPerPlateAmount = Number(data.vediPerPlateAmount ?? existingOrder?.vediPerPlateAmount ?? 0);
   if (calculateVediTotal(vediPlates, vediPerPlateAmount) === null) return { error: "Enter valid VEDI plates and a per-plate amount for them." };
   const extraPlates = existingOrder?.extraPlates ?? 0;
-  const totalAmount = calculateTotalWithExtraPlates(numberOfPersons, extraPlates, perPlateAmount);
+  const totalAmount = calculateOrderTotal(numberOfPersons, extraPlates, perPlateAmount, vediPlates, vediPerPlateAmount);
   const discount = data.discount?.trim() || null;
   const customerName = data.customerName?.trim() || null;
   const customerPhone = data.customerPhone?.trim() || null;
@@ -621,7 +621,7 @@ export async function updateOrder(data: OrderInput) {
       await transaction.select({ id: orders.id }).from(orders).where(eq(orders.id, id)).for("update");
       const previous = await transaction.query.orders.findFirst({ where: eq(orders.id, id), with: orderDetailWith });
       if (!previous) throw new Error("Order not found");
-      const currentTotalAmount = calculateTotalWithExtraPlates(numberOfPersons, previous.extraPlates, perPlateAmount);
+      const currentTotalAmount = calculateOrderTotal(numberOfPersons, previous.extraPlates, perPlateAmount, vediPlates, vediPerPlateAmount);
       if (currentTotalAmount === null) throw new Error("The combined plate count or amount is too large.");
       const [updated] = await transaction
         .update(orders)
@@ -730,7 +730,7 @@ export async function addExtraPlates(formData: FormData) {
       if (!order.perPlateAmount) return { error: "Set the per-plate amount before adding extra plates." };
       const newExtraPlates = order.extraPlates + additionalPlates;
       const totalPlates = order.numberOfPersons + newExtraPlates;
-      const totalAmount = calculateTotalWithExtraPlates(order.numberOfPersons, newExtraPlates, order.perPlateAmount);
+      const totalAmount = calculateOrderTotal(order.numberOfPersons, newExtraPlates, order.perPlateAmount, order.vediPlates, order.vediPerPlateAmount);
       if (totalAmount === null) return { error: "The updated plate count or total amount is too large." };
       await transaction.update(orders).set({ extraPlates: newExtraPlates, totalAmount, isPaymentAmount: true, updatedAt: new Date() }).where(eq(orders.id, id));
       // Extra plates updates totals only — no WhatsApp to customer or vendors.

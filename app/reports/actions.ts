@@ -6,6 +6,7 @@ import { expandVendorAllocations, normalizeMaterialUnit } from "@/lib/orders/ven
 import { orders } from "@/db/schema";
 import { calculateCashPosition } from "@/lib/reports/cash-position";
 import { calculateEffectiveTotal } from "@/lib/utils";
+import { resolveOrderTotal } from "@/lib/orders/pricing";
 import type { MealType } from "@/app/orders/actions";
 
 export type EventProfitability = {
@@ -65,7 +66,7 @@ export async function getEventProfitabilityReport(): Promise<EventProfitability[
   });
 
   return allOrders.map(order => {
-    const effectiveTotal = calculateEffectiveTotal(order.totalAmount, order.discount) || 0;
+    const effectiveTotal = calculateEffectiveTotal(resolveOrderTotal(order), order.discount) || 0;
     
     const cash = calculateCashPosition(
       order.orderPayments,
@@ -206,7 +207,7 @@ export async function getCustomerReport(): Promise<CustomerReport[]> {
     const report = customerMap.get(key)!;
     report.totalOrders += 1;
 
-    const effectiveTotal = calculateEffectiveTotal(order.totalAmount, order.discount) || 0;
+    const effectiveTotal = calculateEffectiveTotal(resolveOrderTotal(order), order.discount) || 0;
 
     let clientPaid = 0;
     let totalWaived = 0;
