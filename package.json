@@ -19,7 +19,8 @@
     "db:migrate-client-menu": "node scripts/migrate-client-menu.mjs",
     "db:export-client-menu": "node scripts/export-client-menu.mjs",
     "db:ensure-menu-sort": "node scripts/ensure-menu-category-sort-order.mjs",
-    "db:ensure-order-items": "node scripts/ensure-order-item-settings.mjs"
+    "db:ensure-order-items": "node scripts/ensure-order-item-settings.mjs",
+    "db:ensure-order-vedi-total": "node scripts/ensure-order-total-vedi.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
